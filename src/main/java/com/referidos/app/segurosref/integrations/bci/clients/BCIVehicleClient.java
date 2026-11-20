@@ -4,6 +4,7 @@ import static com.referidos.app.segurosref.configs.PropertyConfig.LOGGER_MESSAGE
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -20,10 +21,14 @@ import com.referidos.app.segurosref.configs.JwtConfig;
 import com.referidos.app.segurosref.helpers.DataHelper;
 import com.referidos.app.segurosref.integrations.bci.pojos.BCITokenCreatePojo;
 import com.referidos.app.segurosref.integrations.bci.pojos.BCIVehicleResponsePojo;
+import com.referidos.app.segurosref.integrations.bci.diagnostics.BciHttpEvidence;
 
 @Component
 @RequiredArgsConstructor
 public class BCIVehicleClient {
+
+    @Autowired
+    private BciHttpEvidence httpEvidence;
 
     private final BCIAuthClient bciAuthClient;
 
@@ -50,7 +55,7 @@ public class BCIVehicleClient {
         HttpStatusCode statusResponse = null;
 
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = httpEvidence == null ? new RestTemplate() : httpEvidence.client();
             HttpHeaders headers = new HttpHeaders();
             headers.set("Content-Type", MediaType.APPLICATION_JSON_VALUE);
             headers.set(JwtConfig.HEADER_AUTHORIZATION, JwtConfig.PREFIX_TOKEN + token);

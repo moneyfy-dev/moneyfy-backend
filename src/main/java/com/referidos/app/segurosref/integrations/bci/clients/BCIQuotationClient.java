@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -37,6 +38,7 @@ import com.referidos.app.segurosref.integrations.bci.docs.BCIDocsHelper;
 import com.referidos.app.segurosref.integrations.bci.dtos.BCIQuotationDto;
 import com.referidos.app.segurosref.integrations.bci.dtos.BCIQuotationPlanDto;
 import com.referidos.app.segurosref.integrations.bci.pojos.BCIQuoteCarPojo;
+import com.referidos.app.segurosref.integrations.bci.diagnostics.BciHttpEvidence;
 import com.referidos.app.segurosref.models.BrandDataModel;
 import com.referidos.app.segurosref.models.BrandInsurerModel;
 import com.referidos.app.segurosref.models.BrandModel;
@@ -45,6 +47,9 @@ import com.referidos.app.segurosref.repositories.BrandRepository;
 @Component
 @RequiredArgsConstructor
 public class BCIQuotationClient {
+
+    @Autowired
+    private BciHttpEvidence httpEvidence;
 
     private final BCIAuthClient bciAuthClient;
 
@@ -94,7 +99,7 @@ public class BCIQuotationClient {
         HttpStatusCode statusResponse = null;
         try {
             // Construcción de headers y url
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = httpEvidence == null ? new RestTemplate() : httpEvidence.client();
             HttpHeaders headers = new HttpHeaders();
             headers.set("Content-Type", MediaType.APPLICATION_JSON_VALUE);
             headers.set(JwtConfig.HEADER_AUTHORIZATION, JwtConfig.PREFIX_TOKEN + token);

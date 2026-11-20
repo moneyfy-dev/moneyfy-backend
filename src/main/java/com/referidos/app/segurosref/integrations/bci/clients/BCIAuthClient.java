@@ -3,6 +3,7 @@ package com.referidos.app.segurosref.integrations.bci.clients;
 import static com.referidos.app.segurosref.configs.PropertyConfig.LOGGER_MESSAGES;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -17,9 +18,13 @@ import org.springframework.web.client.RestTemplate;
 import com.referidos.app.segurosref.helpers.DataHelper;
 import com.referidos.app.segurosref.integrations.bci.pojos.BCITokenCreatePojo;
 import com.referidos.app.segurosref.integrations.bci.requests.BCITokenCreateRequest;
+import com.referidos.app.segurosref.integrations.bci.diagnostics.BciHttpEvidence;
 
 @Component
 public class BCIAuthClient {
+
+    @Autowired
+    private BciHttpEvidence httpEvidence;
 
     @Value(value = "${bci.qa.base-url}")
     private String bciBaseUrl;
@@ -38,7 +43,7 @@ public class BCIAuthClient {
         String tokenInBody = "";
         HttpStatusCode statusResponse = null;
         try {
-            RestTemplate restTemplate = new RestTemplate();
+            RestTemplate restTemplate = httpEvidence == null ? new RestTemplate() : httpEvidence.client();
             HttpHeaders headers = new HttpHeaders();
             headers.set("Content-Type", MediaType.APPLICATION_JSON_VALUE);
             String urlCreateToken = bciBaseUrl + "/GenerarToken";
