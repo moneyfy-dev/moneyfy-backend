@@ -59,6 +59,7 @@ class BciHttpEvidenceTest {
                 email, null, AuthorityUtils.createAuthorityList("ROLE_USER")));
         var request = new MockHttpServletRequest();
         request.addHeader(BciHttpEvidence.RUN_HEADER, run);
+        request.addHeader("X-Moneyfy-Diagnostic-Case", "BCI-V2-01");
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
     }
 
@@ -94,6 +95,7 @@ class BciHttpEvidenceTest {
             assertEquals(200, entry.get("httpStatus").asInt());
             assertTrue(entry.get("elapsedMs").asDouble() > 0);
             assertNotNull(entry.get("startedAtUtc"));
+            assertEquals("BCI-V2-01", entry.get("caseId").asText());
         }
     }
 

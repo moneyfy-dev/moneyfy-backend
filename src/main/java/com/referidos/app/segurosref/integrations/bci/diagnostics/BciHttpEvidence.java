@@ -66,6 +66,11 @@ public class BciHttpEvidence {
             if (!permitted() || !isBciEndpoint(request.getURI())) return execution.execute(request, body);
             var record = new LinkedHashMap<String, Object>();
             record.put("runId", runId);
+            if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+                String caseId = attributes.getRequest().getHeader("X-Moneyfy-Diagnostic-Case");
+                if (caseId != null && caseId.matches("BCI-V2-[0-9]{2}")) record.put("caseId", caseId);
+                record.put("moneyfyPath", attributes.getRequest().getRequestURI());
+            }
             record.put("startedAtUtc", Instant.now().toString());
             record.put("method", request.getMethod().name());
             record.put("url", safeUrl(request.getURI()));
