@@ -1,6 +1,6 @@
 # BCI: propuesta al generar la transaccion
 
-Implementacion local en eliu, basada en la guia de integracion BCI v1.2 suministrada por el usuario (paginas 5-9, 17-18 y 28-33). El PDF es una referencia privada local en el clon principal y no se incorpora a Git.
+Integracion publicada, basada en la guia de integracion BCI v1.2 suministrada por el usuario (paginas 5-9, 17-18 y 28-33). El PDF es una referencia privada local en el clon principal y no se incorpora a Git.
 
 ## Secuencia
 
@@ -79,10 +79,14 @@ Cotizaciones historicas sin evidencia BCI requieren una nueva tarificacion; no s
 
 Pruebas locales: contrato POST/header/payload, catalogos, tipos estrictos, RUT/DV, telefono numerico, identidad y tarifa, fechas, deducible ID frente a UF, rechazo HTTP 200, ausencia de planes/error 98, timeout, concurrencia, persistencia fallida despues de aceptacion, lectura de resultado solo por propietario, serializacion Mongo/JSON, FDI y regresiones de seguridad/reportes. Mongo se prueba con conversion real y repositorios aislados; el indice atomico del servidor, red BCI y atomicidad financiera requieren aceptacion en un ambiente autorizado.
 
-No se efectuaron emisiones, pagos, conexiones a Mongo real ni despliegues durante la implementacion. Antes de habilitar, probar propuesta aceptada/rechazada, resultado desconocido, recuperacion de propuesta guardada y la entrega al cliente del enlace/PDF en QA autorizado.
+En la implementacion inicial del 2026-12-28 no se efectuaron emisiones, pagos, conexiones a Mongo real ni despliegues. Antes de habilitar, probar propuesta aceptada/rechazada, resultado desconocido, recuperacion de propuesta guardada y la entrega al cliente del enlace/PDF en QA autorizado.
 
 Verificacion 2026-12-28: package exitoso con 106 casos, 105 aprobados y uno omitido (importacion FDI opt-in). Incluye dos casos historicos del mock conservado; no confundirlos con pruebas del endpoint real. CI incluye las regresiones del endpoint y de seguridad/reporting, sin ejecutar emision real ni el test de contexto que requiere configuracion local.
 
 ## Actualizacion 2026-12-29: datos guardados y QA1/QA2
 
 Ver [bci-quote-details.md](bci-quote-details.md): GET/PUT /quoter/bci/details permite guardar datos parciales y conocer requisitos condicionales. search/plan reutiliza edad/RUT guardados para el mismo asegurado; generate/transaction reutiliza la propuesta guardada si no se incluye bciProposal. contractorPhone/contractorEmail opcionales completan contactos faltantes del comprador. Las tarifas conservan edad y sourceBaseUrl; tarifas historicas sin origen o de otro ambiente requieren nueva tarificacion. El perfil del corredor no guarda RUT, por lo que no se utiliza su fecha de nacimiento por inferencia. El mock previo permanece fuera de esta entrega. La activacion de emision sigue deshabilitada por defecto.
+
+## Activacion QA1 autorizada 2026-12-29
+
+Flujo habilitado en configuracion privada para QA1, con sucursal G proporcionada previamente. Los catalogos reales tienen resultado.regiones / resultado.comunas; cliente corregido y regresiones agregadas. El resultado local expone proposalEnabled/bciEnvironment y el request de generacion combina datos parciales con lo guardado. Ver contrato bci-quote-details.md. Ningun valor de ejemplo completa automaticamente una cotizacion real; no se seleccionan registros historicos para emitir. El ejemplo de configuracion sigue desactivado por defecto.

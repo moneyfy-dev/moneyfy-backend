@@ -636,9 +636,9 @@ public class QuoterServiceImpl implements QuoterService {
                         BCIProposalResponse bciProposal = null;
                         if ("aseguradora4".equals(quoterDB.getQuoterPlanData().getInsurerAlias())) {
                             try {
-                                bciProposal = bciProposalService.issue(userCId, quoterDB, transactionId,
-                                        generateTransaction.bciProposal() != null ? generateTransaction.bciProposal()
-                                                : quoterDB.getBciCompletionData() == null ? null : quoterDB.getBciCompletionData().proposal());
+                                var savedDetails = quoterDB.getBciCompletionData() == null ? null : quoterDB.getBciCompletionData().proposal();
+                                var details = savedDetails == null ? generateTransaction.bciProposal() : savedDetails.overlay(generateTransaction.bciProposal());
+                                bciProposal = bciProposalService.issue(userCId, quoterDB, transactionId, details);
                             } catch (BciProposalException e) {
                                 return ResponseHelper.failedDependency(e.getMessage(), "BCI_PROPOSAL_NOT_CONFIRMED");
                             }

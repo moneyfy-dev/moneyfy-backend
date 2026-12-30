@@ -18,6 +18,8 @@ class BCIProposalClientTest {
     private BCIProposalClient client;
     private String method, authorization, body, query;
     private int httpStatus = 200;
+    private boolean nestedCatalogs = true;
+    private boolean catalogState = true;
     private String response;
     private final AtomicInteger submissions = new AtomicInteger();
     private final ObjectMapper json = new ObjectMapper();
@@ -36,14 +38,14 @@ class BCIProposalClientTest {
             try (var out = exchange.getResponseBody()) { out.write(bytes); }
         });
         server.createContext("/ApiCotizadores/GetRegion", exchange -> {
-            byte[] bytes = "{\"bool_Estado\":true,\"regiones\":[{\"int_Id\":13}]}".getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = catalog("regiones", 13);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
             try (var out = exchange.getResponseBody()) { out.write(bytes); }
         });
         server.createContext("/ApiCotizadores/GetComuna", exchange -> {
             query = exchange.getRequestURI().getQuery();
-            byte[] bytes = "{\"bool_Estado\":true,\"comunas\":[{\"int_Id\":103}]}".getBytes(StandardCharsets.UTF_8);
+            byte[] bytes = catalog("comunas", 103);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
             try (var out = exchange.getResponseBody()) { out.write(bytes); }
@@ -53,6 +55,23 @@ class BCIProposalClientTest {
     }
 
     @AfterEach void stop() { server.stop(0); }
+
+    private byte[] catalog(String key, int id) throws java.io.IOException {
+        var rows = java.util.List.of(java.util.Map.of("int_Id", id));
+        return json.writeValueAsBytes(nestedCatalogs
+                ? java.util.Map.of("bool_Estado", catalogState, "resultado", java.util.Map.of(key, rows))
+                : java.util.Map.of("bool_Estado", catalogState, key, rows));
+    }
+
+    @Test void legacyFlatCatalogStillValidates() {
+        nestedCatalogs = false;
+        assertDoesNotThrow(() -> client.validateCommune("fresh-token", 13, 103));
+    }
+    @Test void rejectedNestedCatalogDoesNotAllowEmission() {
+        catalogState = false;
+        assertThrows(IllegalArgumentException.class, () -> client.validateCommune("fresh-token", 13, 103));
+        assertEquals(0, submissions.get());
+    }
 
     private BCIProposalRequest request() {
         return new BCIProposalRequest("A".repeat(32), 22000653, 2, 11, 2, "G",

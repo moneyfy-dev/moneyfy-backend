@@ -38,8 +38,10 @@ public class BCIProposalClient {
 
     private boolean contains(JsonNode response, String array, Integer id) {
         if (response == null || !response.path("bool_Estado").isBoolean()
-                || !response.path("bool_Estado").booleanValue() || !response.path(array).isArray()) return false;
-        for (JsonNode item : response.path(array)) {
+                || !response.path("bool_Estado").booleanValue()) return false;
+        JsonNode rows = response.has("resultado") ? response.path("resultado").path(array) : response.path(array);
+        if (!rows.isArray()) return false;
+        for (JsonNode item : rows) {
             if (item.path("int_Id").isIntegralNumber() && item.path("int_Id").asInt() == id) return true;
         }
         return false;

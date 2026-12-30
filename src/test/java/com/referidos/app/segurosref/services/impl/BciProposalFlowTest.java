@@ -97,6 +97,14 @@ class BciProposalFlowTest {
         verify(bci).issue(eq(user.getUserId()), eq(quote), any(), eq(details));
     }
 
+    @Test void partialGenerationRequestKeepsSavedProposalFields() {
+        var user = userWithQuote("aseguradora4");var quote = user.getQuoters().get(0);
+        var saved = new com.referidos.app.segurosref.requests.BciProposalDetails(13, 103, "Domicilio 123", null, null);
+        quote.setBciCompletionData(new com.referidos.app.segurosref.models.BciCompletionData("12345678-5", 42, saved));
+        var patch = new com.referidos.app.segurosref.requests.BciProposalDetails(null, null, null, "987654321", null);
+        service.generateTransaction(new GenerateTransactionRequest(quote.getQuoterId(), patch), "user@example.invalid");
+        verify(bci).issue(eq(user.getUserId()), eq(quote), any(), eq(saved.overlay(patch)));
+    }
     @Test void fdiFlowDoesNotCallBci() {
         UserModel user = userWithQuote("aseguradora5");
         QuoterModel quote = user.getQuoters().get(0);

@@ -87,10 +87,7 @@ public class BciQuoteDetailsService {
         }
         var old = saved == null || saved.proposal() == null ? new BciProposalDetails(null, null, null, null, null) : saved.proposal();
         var incoming = request == null || request.bciProposal() == null ? new BciProposalDetails(null, null, null, null, null) : request.bciProposal();
-        var proposal = new BciProposalDetails(value(incoming.regionId(), old.regionId()), value(incoming.communeId(), old.communeId()),
-                value(incoming.contractorAddress(), old.contractorAddress()), value(incoming.insuredPhone(), old.insuredPhone()),
-                value(incoming.insuredEmail(), old.insuredEmail()), value(incoming.contractorPhone(), old.contractorPhone()),
-                value(incoming.contractorEmail(), old.contractorEmail()));
+        var proposal = old.overlay(incoming);
         if (proposal.regionId() != null && proposal.regionId() <= 0) throw new IllegalArgumentException("regionId BCI invalido");
         if (proposal.communeId() != null && proposal.communeId() <= 0) throw new IllegalArgumentException("communeId BCI invalido");
         text(proposal.contractorAddress(), 50, "contractorAddress");
@@ -144,9 +141,13 @@ public class BciQuoteDetailsService {
         }
         boolean editable = EDITABLE.contains(quote.getQuoterStatus()) && !proposals.isReserved(quote);
         if (!editable) steps.add("QUOTE_LOCKED");
-        return Map.of("quoterId", quote.getQuoterId(), "fields", fields, "missingRequiredFields", missing,
+        if (!proposals.isEnabled()) steps.add("BCI_PROPOSAL_DISABLED");
+        var result = new LinkedHashMap<String, Object>(Map.of("quoterId", quote.getQuoterId(), "fields", fields, "missingRequiredFields", missing,
                 "dataComplete", missing.isEmpty(), "readyToSubmit", missing.isEmpty() && steps.isEmpty(),
-                "pendingSteps", steps, "editable", editable, "saved", data);
+                "pendingSteps", steps, "editable", editable, "saved", data));
+        result.put("proposalEnabled", proposals.isEnabled());
+        result.put("bciEnvironment", proposals.environment());
+        return result;
     }
 
     private void require(Map<String, Object> fields, List<String> missing, String name, Object value, String rule) {
@@ -154,7 +155,6 @@ public class BciQuoteDetailsService {
         fields.put(name, Map.of("requiresInput", absent, "rule", rule));
         if (absent) missing.add(name);
     }
-    private static <T> T value(T supplied, T saved) { return supplied == null ? saved : supplied; }
     private static String blankToNull(String value) { return value == null || value.isBlank() ? null : value; }
     private static void text(String value, int max, String name) {
         if (value != null && (value.isBlank() || value.strip().length() > max || value.chars().anyMatch(Character::isISOControl))) {
