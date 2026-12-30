@@ -104,6 +104,33 @@ class BciProposalServiceTest {
         assertEquals(9, json.size());
     }
 
+    @Test void compositeWebKeysResolveOnlyTheExactTrustedProductAndDeductible() {
+        for (String key : List.of("22000653_3", "BCI_22000653_3", "BCI_22000653", "22000653")) {
+            quote.getQuoterPlanData().setQuoterPlanId(key);
+            var json = new ObjectMapper().valueToTree(service.buildRequest(quote, details));
+            assertEquals(22000653, json.get("int_codigo_Producto").intValue());
+            assertEquals(2, json.get("int_IdDeducibleSeleccionado").intValue());
+        }
+        for (String key : List.of("22000653_20", "22000651_3", "22000653_03", "22000653_3_extra", "22000653_bad")) {
+            quote.getQuoterPlanData().setQuoterPlanId(key);
+            assertThrows(IllegalArgumentException.class, () -> service.buildRequest(quote, details));
+        }
+        quote.getQuoterPlanData().setQuoterPlanId("22000653_3");
+        quote.getQuoterPlanData().setGrossPriceUF(BigDecimal.ONE);
+        assertThrows(IllegalArgumentException.class, () -> service.buildRequest(quote, details));
+        verifyNoInteractions(auth, client, repo);
+    }
+
+    @Test void twentyUfCompositeKeyUsesTheInsurersDeductibleId() {
+        var c = quote.getBciQuoteContext();
+        quote.setBciQuoteContext(new BciQuoteContext(c.quotationId(), c.purchaserRut(), c.ownerRut(), c.paymentMethod(),
+                c.obtainedAt(), c.expiresAt(), c.plate(), c.brand(), c.model(), c.year(),
+                List.of(new BciQuoteContext.Option(22000653, 6, "Deducible 20 UF", 11, new BigDecimal("22"), new BigDecimal("2")))));
+        quote.getQuoterPlanData().setQuoterPlanId("22000653_20");
+        quote.getQuoterPlanData().setDeductibleDesc("Deducible 20 UF");
+        assertEquals(6, new ObjectMapper().valueToTree(service.buildRequest(quote, details)).get("int_IdDeducibleSeleccionado").intValue());
+    }
+
     @Test void reservationPrecedesEmissionAndResultIsPersisted() {
         assertEquals(accepted, service.issue("user", quote, "transaction", details));
         var order = inOrder(auth, client, repo);

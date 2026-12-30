@@ -136,7 +136,7 @@ public class BciProposalService {
         String product = plan.getQuoterPlanId();
         if (product != null && product.startsWith("BCI_")) product = product.substring(4);
         final String selectedProduct = product;
-        var matches = context.options().stream().filter(option -> String.valueOf(option.productId()).equals(selectedProduct)
+        var matches = context.options().stream().filter(option -> matchesProductKey(selectedProduct, option)
                 && Objects.equals(option.deductibleDescription(), plan.getDeductibleDesc())
                 && Objects.equals(option.installments(), plan.getTotalMonths())
                 && option.grossPriceUF() != null && plan.getGrossPriceUF() != null
@@ -169,6 +169,18 @@ public class BciProposalService {
                         text(details.contractorAddress(), 50, "direccion contratante")),
                 new BCIProposalRequest.Vehicle(text(car.getPpu(), 6, "patente"), text(car.getChassisNum(), 20, "chasis"),
                         text(car.getEngineNum(), 20, "motor"), text(car.getColour(), 10, "color")));
+    }
+
+    // The web row key includes deductible UF; it is not a different insurer product.
+    // Accept it only when the complete key matches the server-owned tariff option.
+    private boolean matchesProductKey(String selected, BciQuoteContext.Option option) {
+        String product = String.valueOf(option.productId());
+        if (product.equals(selected)) return true;
+        String description = option.deductibleDescription();
+        String uf = "Sin Deducible".equals(description) ? "0"
+                : description != null && description.matches("Deducible [0-9]+ UF")
+                ? description.substring(10, description.length() - 3) : null;
+        return uf != null && (product + "_" + uf).equals(selected);
     }
 
     private String text(String value, int max, String field) {
