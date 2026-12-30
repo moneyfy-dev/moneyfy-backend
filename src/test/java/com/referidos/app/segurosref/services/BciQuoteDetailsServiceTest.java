@@ -112,6 +112,17 @@ class BciQuoteDetailsServiceTest {
         when(mongo.updateFirst(any(Query.class), any(Update.class), eq(UserModel.class))).thenReturn(UpdateResult.acknowledged(0, 0L, null));
         assertEquals(409, service.complete(request(42, null), email).getStatusCode().value());
     }
+    @Test void readinessRequiresBothCompleteDataAndEnabledEmission() {
+        quote.setQuoterStatus("Recopilando");
+        quote.setBciQuoteContext(new BciQuoteContext("quote", "12345678-5", "12345678-5", 2,
+                LocalDateTime.now(), null, null, null, null, null, List.of(), 42, "QA1"));
+        var data = service.merge(quote, request(42, new BciProposalDetails(13, 103, "Domicilio 123", null, null)));
+        assertEquals(false, service.status(quote, data).get("readyToSubmit"));
+        assertTrue(((List<?>)service.status(quote, data).get("pendingSteps")).contains("BCI_PROPOSAL_DISABLED"));
+        when(proposals.isEnabled()).thenReturn(true);when(proposals.environment()).thenReturn("QA1");
+        assertEquals(true, service.status(quote, data).get("readyToSubmit"));
+        assertEquals("QA1", service.status(quote, data).get("bciEnvironment"));
+    }
     @Test void completeDataBeforeTariffStillRequiresTariffAndSelection() {
         var data = service.merge(quote, request(42, new BciProposalDetails(13, 103, "Domicilio 123", null, null)));
         var state = service.status(quote, data);

@@ -33,6 +33,14 @@ public class BciProposalService {
     @Value("${bci.proposal.branch:G}") private String branch;
     @Value("${bci.qa.base-url}") private String baseUrl;
 
+    public boolean isEnabled() { return enabled; }
+
+    public String environment() {
+        if ("https://apigw.qa.bciseguros.cl/ApiCotizadores".equals(baseUrl)) return "QA1";
+        if ("https://apigwp.bciseguros.cl/ApiCotizadores".equals(baseUrl)) return "QA2";
+        return "CUSTOM";
+    }
+
     public boolean isReserved(QuoterModel quote) {
         return quote.getBciQuoteContext() != null
                 && attempts.existsById(quote.getBciQuoteContext().quotationId());

@@ -54,3 +54,13 @@ La emision conserva bci.proposal.enabled=false por defecto. Publicar este endpoi
 ## Validacion
 
 Suites aisladas de contrato HTTP BCI, persistencia Mongo (converter), datos condicionales/propiedad/concurrencia, consumo de datos guardados, seguridad real USER/ADMIN/anonimo y CSRF, CORS, recorder y comisiones. Mongo del servidor y emision externa no se ejercitan con fixtures. Consultar el log de entrega para resultado de build y despliegue.
+
+## Activacion QA1 y cierre del flujo (2026-12-29)
+
+El usuario autorizo completar y activar la emision en QA1. La configuracion privada del despliegue establece bci.proposal.enabled=true y sucursal G (valor proporcionado previamente), manteniendo URL/credenciales QA1. El ejemplo de propiedades conserva false para otros ambientes. La asignacion comercial de sucursal por BCI no se acredita mediante esta configuracion.
+
+La respuesta de GET/PUT agrega proposalEnabled y bciEnvironment. readyToSubmit exige emision habilitada ademas de datos/plan localmente validos; BCI_PROPOSAL_DISABLED aparece si esta desactivada. El control externo de catalogos se realiza antes de reservar/enviar la propuesta. QA1 devuelve regiones/comunas dentro de resultado, formato comprobado con llamadas reales sin emision.
+
+Una vez readyToSubmit=true, llamar PUT /quoter/generate/transaction con {"quoterId":"<propia>"}. Se combinan datos guardados y cualquier bciProposal parcial del request; los valores suministrados se vuelven a validar antes del envio. La respuesta contiene data.data.bciProposal con bool_Estado, str_Propuesta (PDF Base64) y str_LinkPago. Solo despues de aceptar y persistir ese resultado se generan transaccion/comisiones Pendiente. Un segundo llamado devuelve el resultado guardado si la transaccion ya existe; resultados rechazados/inciertos no se reemiten automaticamente.
+
+Prueba HTTP local integrada: completar datos, tarificar con clientes BCI reales contra servidor de prueba, emitir/validar PDF y enlace, crear Pendiente y recuperar respuesta sin reemision. Incluye rechazo/503 sin comisiones. Esto no acredita una propuesta emitida externamente. En la lectura Mongo previa a esta entrega no habia cotizaciones nuevas QA1 ni bciCompletionData guardado: el lote historico no se usa para emitir por inferencia.
