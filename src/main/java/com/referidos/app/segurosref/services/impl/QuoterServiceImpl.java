@@ -33,6 +33,10 @@ import com.referidos.app.segurosref.helpers.DataHelper;
 import com.referidos.app.segurosref.helpers.QuoterHelper;
 import com.referidos.app.segurosref.helpers.ResponseHelper;
 import com.referidos.app.segurosref.integrations.bci.clients.BCIQuotationClient;
+import com.referidos.app.segurosref.services.BciProposalService;
+import com.referidos.app.segurosref.integrations.bci.BciProposalException;
+import com.referidos.app.segurosref.integrations.bci.dtos.BCIProposalResponse;
+import com.referidos.app.segurosref.integrations.bci.dtos.BciQuoteContext;
 import com.referidos.app.segurosref.integrations.email.providers.EmailAppProvider;
 import com.referidos.app.segurosref.integrations.fdi.clients.FDIQuotationClient;
 import com.referidos.app.segurosref.models.InsurerModel;
@@ -93,6 +97,8 @@ public class QuoterServiceImpl implements QuoterService {
     private final BCIQuotationClient bciQuotationClient;
 
     private final BCIVehicleClient bciVehicleClient;
+
+    private final BciProposalService bciProposalService;
 
     private final FDIQuotationClient fdiQuotationClient;
 
@@ -273,6 +279,9 @@ public class QuoterServiceImpl implements QuoterService {
                     // solicitud, los otros datos que no vienen, deben mantenerse con el valor que
                     // tienen.
                     QuoterCarModel quoterCarDB = quoterDB.getQuoterCarData();
+                    if (bciProposalService.isReserved(quoterDB)) {
+                        return ResponseHelper.locked("La cotizacion tiene una propuesta BCI en proceso; requiere conciliacion", null);
+                    }
                     if (quoterCarDB != null) {
                         quoterCarDB.setPpu(ppu);
                         quoterCarDB.setBrand(brand);
@@ -378,7 +387,33 @@ public class QuoterServiceImpl implements QuoterService {
                         errorMessage = "Se encontro la aseguradora";
                         int brandId = (int) brandAndModelId[2];
                         int modelId = (int) brandAndModelId[3];
-                        Object[] response = bciQuotationClient.quoteVehicle(brandId, modelId, Integer.parseInt(year));
+                        String ownerId = "0".equals(ownerRelationOption) ? purchaserId : userQuoter.getQuoterOwnerData().getPersonalId();
+                        var savedBci = userQuoter.getBciCompletionData();
+                        if ((ownerId == null || ownerId.isBlank()) && savedBci != null) ownerId = savedBci.ownerRut();
+                        if (searchPlan.bciTariff() != null && searchPlan.bciTariff().ownerRut() != null) {
+                            String providedOwner;
+                            try {
+                                providedOwner = com.referidos.app.segurosref.integrations.bci.BciRut.parse(searchPlan.bciTariff().ownerRut()).canonical();
+                                if (ownerId != null && !ownerId.isBlank()
+                                        && !com.referidos.app.segurosref.integrations.bci.BciRut.parse(ownerId).canonical().equals(providedOwner)) {
+                                    return ResponseHelper.preconditionMap("El RUT propietario no coincide con los antecedentes de la cotizacion", Map.of());
+                                }
+                            } catch (IllegalArgumentException e) {
+                                return ResponseHelper.preconditionMap("RUT propietario BCI invalido", Map.of());
+                            }
+                            ownerId = providedOwner;
+                        }
+                        Integer ownerAge = searchPlan.bciTariff() == null ? null : searchPlan.bciTariff().ownerAge();
+                        if (ownerAge == null && savedBci != null && savedBci.ownerRut() != null) {
+                            try {
+                                if (savedBci.ownerRut().equals(com.referidos.app.segurosref.integrations.bci.BciRut.parse(ownerId).canonical())) {
+                                    ownerAge = savedBci.ownerAge();
+                                }
+                            } catch (IllegalArgumentException e) {
+                                return ResponseHelper.preconditionMap("RUT propietario BCI invalido", Map.of());
+                            }
+                        }
+                        Object[] response = bciQuotationClient.quoteVehicle(brandId, modelId, Integer.parseInt(year), purchaserId, ownerId, ownerAge);
                         int internalErrorCode = (int) response[0];
                         if (internalErrorCode != -1) {
                             // Hay error
@@ -391,6 +426,16 @@ public class QuoterServiceImpl implements QuoterService {
                         } else {
                             // No hay error
                             planList = (List<QuotationPlanDto>) response[2];
+                            BciQuoteContext context = (BciQuoteContext) response[3];
+                            var previousContext = userQuoter.getBciQuoteContext();
+                            if ((savedBci != null && savedBci.ownerRut() != null && !savedBci.ownerRut().equals(context.ownerRut()))
+                                    || (previousContext != null && !previousContext.purchaserRut().equals(context.purchaserRut()))) {
+                                userQuoter.setBciCompletionData(null);
+                            }
+                            userQuoter.getQuoterOwnerData().setPersonalId(context.ownerRut());
+                            userQuoter.setBciQuoteContext(new BciQuoteContext(context.quotationId(), context.purchaserRut(),
+                                    context.ownerRut(), context.paymentMethod(), context.obtainedAt(), context.expiresAt(),
+                                    ppu, brand, model, year, context.options(), context.ownerAge(), context.sourceBaseUrl()));
                         }
                     }
                     break;
@@ -472,6 +517,9 @@ public class QuoterServiceImpl implements QuoterService {
             String quoterDBId = quoterDB.getQuoterId();
             if ((quoterStatusDB.equals("Cotizando") || quoterStatusDB.equals(pointOfQuoterCurrentStatus)) &&
                     quoterId.equals(quoterDBId)) {
+                if (bciProposalService.isReserved(quoterDB)) {
+                    return ResponseHelper.locked("No se puede cambiar un plan con propuesta BCI en proceso", null);
+                }
                 // Se encuentra la cotizacion por lo tanto se pueden obtener los datos y seguir
                 // con el flujo
                 QuoterOwnerModel quoterOwner = quoterDB.getQuoterOwnerData();
@@ -575,13 +623,27 @@ public class QuoterServiceImpl implements QuoterService {
                     if (transactionRepository.existsByUserIdAndQuoterId(userCId, quoterId)) {
                         message = "Su transaccion para esta cotizacion ya ha sido generada y esta siendo procesada.";
                         LOGGER_MESSAGES.info("Intento duplicado bloqueado: " + message);
-                        Map<String, Object> data = Map.of("quoterId", quoterId, "message", message);
+                        Map<String, Object> data = new HashMap<>(Map.of("quoterId", quoterId, "message", message));
+                        if ("aseguradora4".equals(quoterDB.getQuoterPlanData().getInsurerAlias())) {
+                            data.putAll(bciProposalService.existing(userCId, quoterDB));
+                        }
                         return ResponseHelper.ok("la transaccion se encuentra en proceso",
                                 DataHelper.buildUser(userC, data));
                     }
                     if (quoterStatusDB.equals("Recopilando")) {
-                        // Se comienza a generar la transaccion con las comisiones debidas
+                        // BCI debe aceptar la propuesta antes de modificar wallets. FDI conserva su flujo.
                         String transactionId = new ObjectId().toString();
+                        BCIProposalResponse bciProposal = null;
+                        if ("aseguradora4".equals(quoterDB.getQuoterPlanData().getInsurerAlias())) {
+                            try {
+                                bciProposal = bciProposalService.issue(userCId, quoterDB, transactionId,
+                                        generateTransaction.bciProposal() != null ? generateTransaction.bciProposal()
+                                                : quoterDB.getBciCompletionData() == null ? null : quoterDB.getBciCompletionData().proposal());
+                            } catch (BciProposalException e) {
+                                return ResponseHelper.failedDependency(e.getMessage(), "BCI_PROPOSAL_NOT_CONFIRMED");
+                            }
+                        }
+                        // Se comienza a generar la transaccion con las comisiones debidas
                         int commissionScope = 1; // Comienzo de nivel encontrado para entregar comisiones
                         int commissionTotal = commissionUserC; // Comienzo de la comision total que se lleva la venta
                         String pointOfCurrentStatus = "Pendiente";
@@ -658,14 +720,15 @@ public class QuoterServiceImpl implements QuoterService {
                         // plan que se esta cotizando al usuario
                         quoterDB.setQuoterStatus(pointOfCurrentStatus);
                         quoterDB.setUpdatedDate(currentDateTime);
-                        emailAppProvider.sendQuoteDetails(userC, quoterDB);
                         // Guardamos en la base de datos y retornamos el usuario de la consulta (userC),
                         // id del cotizador, y id de la transaccion
                         userRepository.saveAll(users);
                         transactionRepository.save(novaTransaction);
-                        Map<String, Object> data = Map.of("quoterId", quoterId, "transactionId", transactionId,
+                        emailAppProvider.sendQuoteDetails(userC, quoterDB);
+                        Map<String, Object> data = new HashMap<>(Map.of("quoterId", quoterId, "transactionId", transactionId,
                                 "message",
-                                message);
+                                message));
+                        if (bciProposal != null) data.put("bciProposal", bciProposal);
                         return ResponseHelper.ok("la transaccion se ha realizado correctamente",
                                 DataHelper.buildUser(userC, data));
                     }

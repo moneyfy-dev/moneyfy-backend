@@ -1,7 +1,8 @@
 package com.referidos.app.segurosref.requests;
 
 public record GenerateTransactionRequest(
-    String quoterId
+    String quoterId,
+    BciProposalDetails bciProposal
 ) {
-    
+    public GenerateTransactionRequest(String quoterId) { this(quoterId, null); }
 }

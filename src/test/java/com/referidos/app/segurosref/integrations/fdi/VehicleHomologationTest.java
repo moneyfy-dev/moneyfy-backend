@@ -226,7 +226,7 @@ class VehicleHomologationTest {
         var codes = bci.findBrandAndModelId(brands, "BCI", "CHEVROLET", "SPARK GT");
         assertEquals(4, codes[2]);
         assertEquals(1570, codes[3]);
-        bci.quoteVehicle((int) codes[2], (int) codes[3], 2018);
+        bci.quoteVehicle((int) codes[2], (int) codes[3], 2018, "12345678-5", "12345678-5", 42);
         JsonNode vehicle = json.readTree(bciBody.get()).at("/Lst_Productos/0/Lst_Vehiculos/0");
         assertEquals(4, vehicle.get("Int_Marca").asInt());
         assertEquals(1570, vehicle.get("Int_Modelo").asInt());
