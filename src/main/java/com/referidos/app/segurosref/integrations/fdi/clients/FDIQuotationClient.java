@@ -75,7 +75,10 @@ public class FDIQuotationClient {
     @Value(value = "${fdi.qa.broker-id}")
     private String fdiBrokerId;
 
+    private static final class Diagnostics {String message;}
+
     public Object[] quoteVehicle(SearchPlanRequest request, QuoterModel quote) {
+        var diagnostics=new Diagnostics();
         if (!homologationEnabled) {
             return new Object[] { 79, null };
         }
@@ -95,25 +98,25 @@ public class FDIQuotationClient {
             return new Object[] { 82, null };
         }
         // Se inicia y se revisa creación de deal
-        FDIDealCreatePojo dealCreateResponse = this.createDeal();
+        FDIDealCreatePojo dealCreateResponse = this.createDeal(diagnostics);
         if (dealCreateResponse.hasError()) {
-            return new Object[] { dealCreateResponse.getInternalErrorCode(), null };
+            return new Object[] { dealCreateResponse.getInternalErrorCode(), null, diagnostics.message };
         }
         // Se actualiza deal para ingresar información más relevante
         String dealToken = dealCreateResponse.getToken();
-        Integer dealUpdateCodeResponse = this.updateDeal(dealToken, request);
+        Integer dealUpdateCodeResponse = this.updateDeal(dealToken, request, diagnostics);
         if (dealUpdateCodeResponse != null && dealUpdateCodeResponse != -1) {
-            return new Object[] { dealUpdateCodeResponse, null };
+            return new Object[] { dealUpdateCodeResponse, null, diagnostics.message };
         }
         // Se crea item/riesgo asegurable en el deal
-        FDIItemCreatePojo itemCreateResponse = this.createItem(dealToken, mapping, request, quote);
+        FDIItemCreatePojo itemCreateResponse = this.createItem(dealToken, mapping, request, quote, diagnostics);
         if (itemCreateResponse.hasError()) {
-            return new Object[] { itemCreateResponse.getInternalErrorCode(), null };
+            return new Object[] { itemCreateResponse.getInternalErrorCode(), null, diagnostics.message };
         }
         // Se realiza la cotización del item asegurable
-        FDIQuoteDealPojo quoteDealResponse = this.quoteDeal(dealToken);
+        FDIQuoteDealPojo quoteDealResponse = this.quoteDeal(dealToken, diagnostics);
         if (quoteDealResponse.hasError()) {
-            return new Object[] { quoteDealResponse.getInternalErrorCode(), null };
+            return new Object[] { quoteDealResponse.getInternalErrorCode(), null, diagnostics.message };
         }
         // Se realizaron todas las peticiones necesarias para construir el dto de
         // cotización de FDI
@@ -128,7 +131,7 @@ public class FDIQuotationClient {
 
     // Endpoint para iniciar cotización creando deal
     @SuppressWarnings("null")
-    private FDIDealCreatePojo createDeal() {
+    private FDIDealCreatePojo createDeal(Diagnostics diagnostics) {
         try {
             RestTemplate restTemplate = restTemplate();
             // Agregamos datos de cabecera
@@ -151,13 +154,14 @@ public class FDIQuotationClient {
             return new FDIDealCreatePojo(71);
         } catch (Exception e) {
             logFailure("create-deal", e);
+            diagnostics.message=publicFailure("create-deal",e);
             return new FDIDealCreatePojo(70);
         }
     }
 
     // Endpoint para actualizar datos relevantes del deal
     @SuppressWarnings("null")
-    private Integer updateDeal(String dealToken, SearchPlanRequest request) {
+    private Integer updateDeal(String dealToken, SearchPlanRequest request, Diagnostics diagnostics) {
         try {
             RestTemplate restTemplate = restTemplate();
             // Agregamos datos de cabecera y construimos url
@@ -181,6 +185,7 @@ public class FDIQuotationClient {
             return 73;
         } catch (Exception e) {
             logFailure("update-deal", e);
+            diagnostics.message=publicFailure("update-deal",e);
             return 72;
         }
     }
@@ -188,7 +193,7 @@ public class FDIQuotationClient {
     // Crear el item asegurable del deal
     @SuppressWarnings("null")
     private FDIItemCreatePojo createItem(String dealToken, FdiVehicleMapping mapping,
-            SearchPlanRequest request, QuoterModel quote) {
+            SearchPlanRequest request, QuoterModel quote, Diagnostics diagnostics) {
         try {
             RestTemplate restTemplate = restTemplate();
             HttpHeaders headers = new HttpHeaders();
@@ -221,12 +226,13 @@ public class FDIQuotationClient {
             return new FDIItemCreatePojo(75);
         } catch (Exception e) {
             logFailure("create-item", e);
+            diagnostics.message=publicFailure("create-item",e);
             return new FDIItemCreatePojo(74);
         }
     }
 
     @SuppressWarnings("null")
-    private FDIQuoteDealPojo quoteDeal(String dealToken) {
+    private FDIQuoteDealPojo quoteDeal(String dealToken, Diagnostics diagnostics) {
         try {
             var factory = new SimpleClientHttpRequestFactory();
             factory.setConnectTimeout(3000);
@@ -251,8 +257,14 @@ public class FDIQuotationClient {
             return new FDIQuoteDealPojo(77);
         } catch (Exception e) {
             logFailure("quotations", e);
+            diagnostics.message=publicFailure("quotations",e);
             return new FDIQuoteDealPojo(76);
         }
+    }
+
+    private String publicFailure(String stage, Exception error) {
+        String status=error instanceof RestClientResponseException response?"HTTP "+response.getStatusCode().value():"sin respuesta";
+        return "FID: error en "+stage+" ("+status+")";
     }
 
     private void logFailure(String stage, Exception error) {
