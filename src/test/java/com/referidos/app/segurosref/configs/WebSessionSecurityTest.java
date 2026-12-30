@@ -58,6 +58,13 @@ class WebSessionSecurityTest {
     static class TestMvc {
         @Bean com.referidos.app.segurosref.services.BciQuoteDetailsService bciQuoteDetailsService() { return mock(com.referidos.app.segurosref.services.BciQuoteDetailsService.class); }
         @Bean com.referidos.app.segurosref.controllers.BciQuoteDetailsController bciQuoteDetailsController(com.referidos.app.segurosref.services.BciQuoteDetailsService s) { return new com.referidos.app.segurosref.controllers.BciQuoteDetailsController(s); }
+        @Bean com.referidos.app.segurosref.controllers.BciCatalogController bciCatalogController() {
+            var a = mock(com.referidos.app.segurosref.integrations.bci.clients.BCIAuthClient.class);
+            var c = mock(com.referidos.app.segurosref.integrations.bci.clients.BCIProposalClient.class);
+            var t = new com.referidos.app.segurosref.integrations.bci.pojos.BCITokenCreatePojo();t.setToken("fixture");t.setInternalErrorCode(-1);
+            when(a.createToken()).thenReturn(t);when(c.regions("fixture")).thenReturn(List.of(Map.of("id",13,"name","Metropolitana")));
+            return new com.referidos.app.segurosref.controllers.BciCatalogController(a,c);
+        }
         @Bean AuthRepository authRepository() { return mock(AuthRepository.class); }
         @Bean UserService userService() { return mock(UserService.class); }
         @Bean ManagerService managerService() { return mock(ManagerService.class); }
@@ -104,6 +111,12 @@ class WebSessionSecurityTest {
     private Cookie csrfCookie(MvcResult result) throws Exception { return new Cookie(CSRF_COOKIE, csrf(result)); }
     private Cookie[] authCookies() { return new Cookie[]{new Cookie(SESSION_COOKIE, session), new Cookie(REFRESH_COOKIE, refresh)}; }
 
+    @Test void bciCatalogsAreReadOnlyUserEndpoints() throws Exception {
+        mvc.perform(get("/quoter/bci/regions")).andExpect(status().is4xxClientError());
+        var admin = JwtConfig.createSessionToken(EMAIL, AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+        mvc.perform(get("/quoter/bci/regions").header("Authorization", "Bearer " + admin)).andExpect(status().isForbidden());
+        mvc.perform(get("/quoter/bci/regions").header("Authorization", "Bearer " + session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.regions[0].id").value(13));
+    }
     @Test void bciDetailsRejectsAnonymousAndAdmin() throws Exception {
         mvc.perform(get("/quoter/bci/details").param("quoterId", "012345678901234567890123")).andExpect(status().is4xxClientError());
         var admin = JwtConfig.createSessionToken(EMAIL, AuthorityUtils.createAuthorityList("ROLE_ADMIN"));

@@ -47,6 +47,37 @@ public class BCIProposalClient {
         return false;
     }
 
+    /** Public catalog projection; never returns authentication or unrelated provider fields. */
+    public java.util.List<java.util.Map<String, Object>> regions(String token) {
+        JsonNode response = client.post().uri("/GetRegion").header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .retrieve().body(JsonNode.class);
+        return catalog(response, "regiones");
+    }
+
+    public java.util.List<java.util.Map<String, Object>> communes(String token, int regionId) {
+        if (regionId <= 0) throw new IllegalArgumentException("Region BCI invalida");
+        JsonNode response = client.post().uri(builder -> builder.path("/GetComuna").queryParam("IdRegion", regionId).build())
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)).retrieve().body(JsonNode.class);
+        return catalog(response, "comunas");
+    }
+
+    private java.util.List<java.util.Map<String, Object>> catalog(JsonNode response, String name) {
+        if (response == null || !response.path("bool_Estado").isBoolean() || !response.path("bool_Estado").booleanValue()) {
+            throw new IllegalArgumentException("Catalogo BCI no disponible");
+        }
+        JsonNode rows = response.has("resultado") ? response.path("resultado").path(name) : response.path(name);
+        if (!rows.isArray()) throw new IllegalArgumentException("Catalogo BCI no disponible");
+        var result = new java.util.ArrayList<java.util.Map<String, Object>>();
+        for (var row : rows) {
+            if (row.path("int_Id").isIntegralNumber() && row.path("int_Id").canConvertToInt()
+                    && row.path("int_Id").intValue() > 0 && row.path("str_Nombre").isTextual()
+                    && !row.path("str_Nombre").textValue().isBlank()) {
+                result.add(java.util.Map.of("id", row.path("int_Id").intValue(), "name", row.path("str_Nombre").textValue()));
+            }
+        }
+        return result;
+    }
+
     public BCIProposalResponse submit(String token, BCIProposalRequest request) {
         // No automatic retries: a lost response may already have generated a proposal.
         JsonNode body = client.post().uri("/Emitir/Propuesta").header(HttpHeaders.AUTHORIZATION, bearer(token))
