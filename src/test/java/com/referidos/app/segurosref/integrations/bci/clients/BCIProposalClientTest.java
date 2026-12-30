@@ -143,4 +143,29 @@ class BCIProposalClientTest {
         assertFalse(BCIProposalClient.isComplete(new BCIProposalResponse(true, "not-base64", "https://apigwp.bciseguros.cl/pay")));
         assertFalse(BCIProposalClient.isComplete(new BCIProposalResponse(true, Base64.getEncoder().encodeToString("not-pdf".getBytes()), "https://apigwp.bciseguros.cl/pay")));
     }
+    @Test void readsOfficialQa1EnvelopeWithoutChangingPdfOrPaymentUrl() throws Exception {
+        String url = "https://apigw.qa.bciseguros.cl:8443/Apiventaasistida/Intencion/GenerarIntencionWsEmision?IndentificadorCot=fixture&Prefijo=CD2";
+        response = json.writeValueAsString(java.util.Map.of("bool_Estado", true, "codigo", 200,
+                "str_Mensaje", "OK", "resultado", java.util.Map.of("str_Propuesta", pdf, "str_LinkPago", url)));
+        var result = client.submit("fresh-token", request());
+        assertTrue(BCIProposalClient.isComplete(result));
+        assertEquals(pdf, result.proposalPdf());
+        assertEquals(url, result.paymentUrl());
+        assertEquals(1, submissions.get());
+    }
+
+    @Test void envelopeCannotOverrideRejectedOrMalformedOuterState() throws Exception {
+        for (Object state : java.util.List.of(false, "true")) {
+            response = json.writeValueAsString(java.util.Map.of("bool_Estado", state,
+                    "resultado", java.util.Map.of("str_Propuesta", pdf, "str_LinkPago", "https://bciseguros.cl/pay")));
+            assertFalse(BCIProposalClient.isComplete(client.submit("fresh-token", request())));
+        }
+    }
+
+    @Test void incompleteEnvelopeDoesNotMixWithUnrelatedRootFields() throws Exception {
+        response = json.writeValueAsString(java.util.Map.of("bool_Estado", true, "str_Propuesta", pdf,
+                "str_LinkPago", "https://bciseguros.cl/pay", "resultado", java.util.Map.of("str_Propuesta", pdf)));
+        assertFalse(BCIProposalClient.isComplete(client.submit("fresh-token", request())));
+    }
+
 }

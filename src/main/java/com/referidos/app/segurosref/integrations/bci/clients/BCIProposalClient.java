@@ -83,9 +83,11 @@ public class BCIProposalClient {
         JsonNode body = client.post().uri("/Emitir/Propuesta").header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON).body(request).retrieve().body(JsonNode.class);
         if (body == null) return null;
+        // QA1 returns the official document/link inside resultado; retain the flat legacy contract.
+        JsonNode result = body.has("resultado") ? body.path("resultado") : body;
         return new BCIProposalResponse(body.path("bool_Estado").isBoolean() ? body.path("bool_Estado").booleanValue() : null,
-                body.path("str_Propuesta").isTextual() ? body.path("str_Propuesta").textValue() : null,
-                body.path("str_LinkPago").isTextual() ? body.path("str_LinkPago").textValue() : null);
+                result.path("str_Propuesta").isTextual() ? result.path("str_Propuesta").textValue() : null,
+                result.path("str_LinkPago").isTextual() ? result.path("str_LinkPago").textValue() : null);
     }
 
     private String bearer(String token) {

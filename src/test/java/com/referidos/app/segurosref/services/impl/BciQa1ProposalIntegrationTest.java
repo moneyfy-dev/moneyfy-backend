@@ -70,9 +70,9 @@ class BciQa1ProposalIntegrationTest {
                         +"\"lst_TarifaVehiculos\":[{\"estadoTarifa\":{\"codigo\":0},\"lst_Tarifa\":[{\"int_IdDeducible\":2,\"int_UfDeducible\":3,\"dec_ValorBrutoUfConInteres\":22,\"int_ValorCuotaUf\":2}]}]}]}}";
                 } else if (path.endsWith("/Emitir/Propuesta")) {
                     emissions.incrementAndGet();proposalBody=new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
-                    if (outcome.equals("accepted")) body=json.writeValueAsString(Map.of("bool_Estado",true,"str_Propuesta",
+                    if (outcome.equals("accepted")) body=json.writeValueAsString(Map.of("bool_Estado",true,"resultado",Map.of("str_Propuesta",
                         Base64.getEncoder().encodeToString("%PDF-1.4\nlocal fixture".getBytes(StandardCharsets.UTF_8)),
-                        "str_LinkPago","https://apigw.qa.bciseguros.cl/payment"));
+                        "str_LinkPago","https://apigw.qa.bciseguros.cl/payment")));
                     else if (outcome.equals("rejected")) body="{\"bool_Estado\":false}";
                     else {code=503;body="{}";}
                 } else {code=404;body="{}";}
@@ -129,8 +129,14 @@ class BciQa1ProposalIntegrationTest {
         var wire=json.readTree(proposalBody);assertEquals("G",wire.get("sucursalAs400").textValue());
         assertEquals("Domicilio 123",wire.at("/contratante/str_Direccion").textValue());assertEquals(2,wire.get("int_IdDeducibleSeleccionado").intValue());
         assertEquals(200,generation.generateTransaction(new GenerateTransactionRequest(quote.getQuoterId()),email).getStatusCode().value());
-        assertEquals(1,emissions.get());assertEquals(2,tokens.get());verify(mail,times(1)).sendQuoteDetails(user,quote);
-        verify(transactions,times(1)).save(any());
+        assertEquals(1,emissions.get());assertEquals(2,tokens.get());verify(mail,times(1)).sendBciQuoteDetails(eq(user),eq(quote),argThat(p -> Boolean.TRUE.equals(p.accepted())
+            && p.proposalPdf().equals(body.at("/data/data/bciProposal/str_Propuesta").textValue())
+            && p.paymentUrl().equals(body.at("/data/data/bciProposal/str_LinkPago").textValue())));
+        verify(mail,never()).sendQuoteDetails(any(),any());
+        verify(transactions,times(1)).save(argThat(t -> "Pendiente".equals(t.getStatus())
+            && !t.getCommissions().isEmpty()
+            && t.getCommissions().stream().allMatch(c -> "Pendiente".equals(c.getCommissionStatus()))));
+        assertEquals(0,user.getWallet().getAvailableBalance());
     }
     @Test void rejectedProposalNeverCreatesPendingCommissionAndCannotResubmit() {
         outcome="rejected";
