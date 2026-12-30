@@ -110,6 +110,8 @@ public class QuoterServiceImpl implements QuoterService {
     @Override
     public ResponseEntity<?> searchVehicleBrands(String emailAuth) {
         UserModel userDB = userRepository.findByPersonalData_Email(emailAuth).orElseThrow();
+        var missingProfile=com.referidos.app.segurosref.services.ProfileRequirements.missing(userDB.getPersonalData());
+        if(!missingProfile.isEmpty())return ResponseHelper.preconditionMap("Completa tu informacion personal antes de cotizar",Map.of("code","PROFILE_INCOMPLETE","missingRequiredFields",missingProfile));
         // Error en caso de que el usuario aun no tenga cuentas bancarias registradas
         if (!DataHelper.accountAvailable(userDB)) {
             return ResponseHelper.locked(
@@ -147,6 +149,8 @@ public class QuoterServiceImpl implements QuoterService {
     @Override
     public ResponseEntity<?> searchVehicle(SearchVehicleRequest searchVehicle, String emailAuth) {
         UserModel userDB = userRepository.findByPersonalData_Email(emailAuth).orElseThrow();
+        var missingProfile=com.referidos.app.segurosref.services.ProfileRequirements.missing(userDB.getPersonalData());
+        if(!missingProfile.isEmpty())return ResponseHelper.preconditionMap("Completa tu informacion personal antes de cotizar",Map.of("code","PROFILE_INCOMPLETE","missingRequiredFields",missingProfile));
         // Error en caso de que el usuario aun no tenga cuentas bancarias registradas
         if (!DataHelper.accountAvailable(userDB)) {
             return ResponseHelper.locked(
@@ -240,6 +244,8 @@ public class QuoterServiceImpl implements QuoterService {
     public ResponseEntity<?> searchPlan(SearchPlanRequest searchPlan, String emailAuth) {
         // Si llega, es porque se validaron los datos, por lo tanto, los recuperamos
         UserModel userDB = userRepository.findByPersonalData_Email(emailAuth).orElseThrow();
+        var missingProfile=com.referidos.app.segurosref.services.ProfileRequirements.missing(userDB.getPersonalData());
+        if(!missingProfile.isEmpty())return ResponseHelper.preconditionMap("Completa tu informacion personal antes de cotizar",Map.of("code","PROFILE_INCOMPLETE","missingRequiredFields",missingProfile));
         // Campo opcional, porque se puede realizar una solitud directa sin pasar por la
         // busqueda de vehiculo
         String quoterId = (!DataHelper.isNull(searchPlan.quoterId())) ? searchPlan.quoterId() : "";
@@ -374,6 +380,7 @@ public class QuoterServiceImpl implements QuoterService {
         String responseStr = "";
         if (insurerOptional.isPresent()) {
             returnInsurerDB = insurerOptional.get();
+            try {
             switch (insurerAlias) {
                 case "aseguradora4" -> { // ASEGURADORA 4 == BCI
                     Object[] brandAndModelId = bciQuotationClient.findBrandAndModelId(brandRepository, "BCI", brand,
@@ -451,9 +458,15 @@ public class QuoterServiceImpl implements QuoterService {
                         BusinessCodeEnum businessCodeEnum = BusinessCodeEnum.fromCode(errorCode);
                         errorPlanFinder = String.valueOf(businessCodeEnum.getErrorCode());
                         errorMessage = businessCodeEnum.getErrorDescription();
+                        if(response.length>2 && response[2] instanceof String diagnostic && !diagnostic.isBlank())errorMessage=diagnostic;
                     }
                     break;
                 }
+            }
+            } catch (RuntimeException providerError) {
+                errorPlanFinder="PROVIDER_UNAVAILABLE";
+                errorMessage=("aseguradora5".equals(insurerAlias)?"FID":"BCI")+" no pudo devolver tarifas. Intenta mas tarde.";
+                planList=java.util.Collections.emptyList();
             }
         }
 

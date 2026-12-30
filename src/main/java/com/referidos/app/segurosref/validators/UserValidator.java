@@ -44,9 +44,18 @@ public class UserValidator implements Validator {
 
         String name = this.validateInput.verifyName(user.name());
         String surname = this.validateInput.verifySurname(user.surname());
-        String phone = this.validateInput.verifyPhoneOptional(user.phone());
-        String address = this.validateInput.verifyAddressOptional(user.address());
-        String dateOfBirth = this.validateInput.verifyDateOfBirthOptional(user.dateOfBirth());
+        String phone = "";
+        String address = "";
+        String dateOfBirth = "";
+        try {
+            if (!com.referidos.app.segurosref.services.ProfileRequirements.validBirthDate(java.time.LocalDate.parse(user.dateOfBirth()),com.referidos.app.segurosref.services.ProfileRequirements.today())) dateOfBirth="Debes tener entre 19 y 89 anos cumplidos";
+        } catch (RuntimeException e) {dateOfBirth="Ingresa una fecha de nacimiento valida";}
+        if(!com.referidos.app.segurosref.services.ProfileRequirements.validPhone(user.phone()))phone="Ingresa un telefono chileno valido";
+        if(user.streetName()==null||user.streetName().isBlank()||user.streetName().length()>100)bindingHelper.addError("streetName","Ingresa la calle del domicilio");
+        if(user.building()==null||user.building()<1)bindingHelper.addError("building","Ingresa un numero de domicilio valido");
+        if(user.regionCode()==null||!user.regionCode().matches("[0-9]{2}"))bindingHelper.addError("regionCode","Selecciona una region");
+        if(user.communeCode()==null||!user.communeCode().matches("[0-9]{5}"))bindingHelper.addError("communeCode","Selecciona una comuna");
+        if(user.city()==null||user.city().isBlank()||user.city().length()>80)bindingHelper.addError("city","Ingresa la ciudad");
         String profilePicture = this.validateInput.verifyProfilePictureOptional(user.profilePicture());
 
         if (!name.equals("")) {

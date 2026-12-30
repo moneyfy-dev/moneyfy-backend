@@ -56,6 +56,13 @@ class WebSessionSecurityTest {
     @Configuration
     @EnableWebMvc
     static class TestMvc {
+        @Bean com.referidos.app.segurosref.controllers.FdiTerritoryController fdiTerritoryController() {
+            var s=mock(com.referidos.app.segurosref.services.FdiTerritoryService.class);
+            when(s.regions()).thenReturn(List.of(new com.referidos.app.segurosref.services.FdiTerritoryService.Region("13","Metropolitana","15")));
+            when(s.communes("13")).thenReturn(List.of(new com.referidos.app.segurosref.services.FdiTerritoryService.Commune("13126","Quinta Normal","13","131","Santiago")));
+            return new com.referidos.app.segurosref.controllers.FdiTerritoryController(s);
+        }
+
         @Bean com.referidos.app.segurosref.services.BciQuoteDetailsService bciQuoteDetailsService() { return mock(com.referidos.app.segurosref.services.BciQuoteDetailsService.class); }
         @Bean com.referidos.app.segurosref.controllers.BciQuoteDetailsController bciQuoteDetailsController(com.referidos.app.segurosref.services.BciQuoteDetailsService s) { return new com.referidos.app.segurosref.controllers.BciQuoteDetailsController(s); }
         @Bean com.referidos.app.segurosref.controllers.BciCatalogController bciCatalogController() {
@@ -406,4 +413,10 @@ class WebSessionSecurityTest {
         mvc.perform(post("/users/hydration/data").header("Authorization", "Bearer " + session).header("X-New-Refresh-Token", refresh))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.user.userId").value("fixture-user"));
     }
+    @Test void fdiCatalogsRequireARealUserSession() throws Exception {
+        mvc.perform(get("/locations/fdi/regions")).andExpect(status().is(417));
+        mvc.perform(get("/locations/fdi/regions").header("Authorization","Bearer "+session)).andExpect(status().isOk());
+        mvc.perform(get("/locations/fdi/communes").param("regionCode","13").header("Authorization","Bearer "+session)).andExpect(status().isOk());
+    }
+
 }

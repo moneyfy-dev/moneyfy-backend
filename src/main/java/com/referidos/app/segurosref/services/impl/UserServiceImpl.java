@@ -52,6 +52,7 @@ import com.referidos.app.segurosref.validators.UserValidator;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository userRepository;
+    private final com.referidos.app.segurosref.services.FdiTerritoryService fdiTerritoryService;
 
     private final AuthRepository authRepository;
 
@@ -69,6 +70,12 @@ public class UserServiceImpl implements UserService {
     @Transactional
     @Override
     public ResponseEntity<?> update(UserUpdateRequest user, String emailAuth) {
+        BindingHelper errors=new BindingHelper();userValidator.validateUpdate(user,errors);
+        if(errors.findErrors())return ResponseHelper.preconditionMap("Completa la informacion personal",errors.getData());
+        com.referidos.app.segurosref.models.ProfileAddress structured;
+        try {structured=fdiTerritoryService.address(user.regionCode(),user.communeCode(),user.city(),user.streetName(),user.building());}
+        catch(IllegalArgumentException e){return ResponseHelper.preconditionMap("Domicilio no valido",Map.of("structuredAddress",e.getMessage()));}
+        catch(RuntimeException e){return ResponseEntity.status(503).body(Map.of("message","No se pudo validar el catalogo territorial FID. Tus datos no se modificaron."));}
         try {
             UserModel userDB = userRepository.findByPersonalData_Email(emailAuth).orElseThrow();
             UserDataModel userData = userDB.getPersonalData();
@@ -86,8 +93,9 @@ public class UserServiceImpl implements UserService {
             byte[] profilePicture = (user.profilePicture() == null) ? new byte[0] : user.profilePicture().getBytes();
 
             // Campos opcionales
-            userData.setPhone(phone);
-            userData.setAddress(address);
+            userData.setPhone(phone.replaceAll("[ +()\\-]", "").startsWith("56") ? "+"+phone.replaceAll("[ +()\\-]", "") : "+56"+phone.replaceAll("[ +()\\-]", ""));
+            userData.setAddress(structured.streetName()+" "+structured.building());
+            userData.setStructuredAddress(structured);
             userData.setDateOfBirth(dateOfBirth);
             userData.setProfilePicture(profilePicture);
 

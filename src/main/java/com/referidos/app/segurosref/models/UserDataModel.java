@@ -7,7 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 
 @Data
-@AllArgsConstructor
+@AllArgsConstructor(onConstructor_ = @org.springframework.data.annotation.PersistenceCreator)
 public class UserDataModel {
 
     private String name;
@@ -20,5 +20,11 @@ public class UserDataModel {
     private String status;
 
     private byte[] profilePicture;
+    private ProfileAddress structuredAddress;
+
+    public UserDataModel(String name, String surname, String email, String phone, String address,
+            LocalDate dateOfBirth, String status, byte[] profilePicture) {
+        this(name,surname,email,phone,address,dateOfBirth,status,profilePicture,null);
+    }
 
 }
