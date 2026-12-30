@@ -5,12 +5,14 @@ import lombok.RequiredArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -18,6 +20,8 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
 import com.referidos.app.segurosref.helpers.DataHelper;
+import com.referidos.app.segurosref.integrations.bci.clients.BCIProposalClient;
+import com.referidos.app.segurosref.integrations.bci.dtos.BCIProposalResponse;
 import com.referidos.app.segurosref.integrations.email.clients.EmailDefaultClient;
 import com.referidos.app.segurosref.models.QuoterAddressModel;
 import com.referidos.app.segurosref.models.QuoterCarModel;
@@ -184,6 +188,20 @@ public class EmailAppProvider {
 
     @Async
     public void sendQuoteDetails(UserModel userDB, QuoterModel quoterDB) {
+        sendQuoteDetails(userDB, quoterDB, null);
+    }
+
+    @Async
+    public void sendBciQuoteDetails(UserModel userDB, QuoterModel quoterDB, BCIProposalResponse proposal) {
+        if (!"aseguradora4".equals(quoterDB.getQuoterPlanData().getInsurerAlias())
+                || !BCIProposalClient.isComplete(proposal)) {
+            LOGGER_MESSAGES.warning("BCI_QUOTE_EMAIL_REJECTED_INVALID_PROPOSAL");
+            return;
+        }
+        sendQuoteDetails(userDB, quoterDB, proposal);
+    }
+
+    private void sendQuoteDetails(UserModel userDB, QuoterModel quoterDB, BCIProposalResponse proposal) {
         // Se envía email al usuario de la app para seguimiento de cotización y al comprador de la cotización
         UserDataModel userDataDB = userDB.getPersonalData();
         String userFullName = userDataDB.getName() + " " + userDataDB.getSurname();
@@ -234,9 +252,11 @@ public class EmailAppProvider {
             templateData.put("addressDetail", addressDetail);
             templateData.put("departmentDetail", departmentDetail);
             // Dirigimos al comprador de la cotización
-            this.sendEmail(toUsers2, subjectPersonalized2, templateData, templateQuoterDetailsPurchaser);
+            if (proposal != null) templateData.put("bciPaymentUrl", proposal.paymentUrl());
+            this.sendEmail(toUsers2, subjectPersonalized2, templateData, templateQuoterDetailsPurchaser, proposal);
         } catch (Exception e) {
-            LOGGER_MESSAGES.info("Ha ocurrido un proceso inesperado al enviar el email de detalle de la cotización para el comprador: " + e.getMessage());
+            if (proposal != null) LOGGER_MESSAGES.warning("BCI_QUOTE_EMAIL_HTML_FAILED");
+            else LOGGER_MESSAGES.info("Ha ocurrido un proceso inesperado al enviar el email de detalle de la cotización para el comprador: " + e.getMessage());
             // DESARROLLAMOS EL EMAIL PARA EL COMPRADOR, INCLUYENDO LA DATA DE LA PLANTILLA
             StringBuilder sb = new StringBuilder("Hola " + purchaserFullName + ",\n\n");
             sb.append("Gracias por solicitar tu cotización a través de nuestra aplicación. Queremos informarte que la solicitud está siendo procesada por la aseguradora. En caso de requerir información adicional, nos pondremos en contacto contigo.\n\n");
@@ -253,7 +273,11 @@ public class EmailAppProvider {
             sb.append("Dirección de Inspección").append("\n");
             sb.append("Calle: ").append(addressDetail).append("\n").append("Departamento (opcional): ").append(departmentDetail).append("\n\n");
             sb.append("Si necesitas ayuda, puedes comunicarte con: soporte@moneyfy.cl\nEste es un mensaje automático, por favor no lo responda.");
-            this.testEmail(toUsers2, subjectPersonalized2, sb.toString());
+            if (proposal != null) {
+                sb.append("\nPropuesta oficial BCI adjunta. Estado en MoneyFy: Pendiente.\n");
+                sb.append("Enlace de pago oficial BCI: ").append(proposal.paymentUrl()).append("\n");
+                this.sendBciPlainText(toUsers2, subjectPersonalized2, sb.toString(), proposal);
+            } else this.testEmail(toUsers2, subjectPersonalized2, sb.toString());
         }
     }
 
@@ -294,6 +318,11 @@ public class EmailAppProvider {
 
     @SuppressWarnings("null")
     private void sendEmail(String[] toUsers, String subject, Map<String, Object> templateData, String htmlTemplate) throws Exception {
+        sendEmail(toUsers, subject, templateData, htmlTemplate, null);
+    }
+
+    private void sendEmail(String[] toUsers, String subject, Map<String, Object> templateData,
+            String htmlTemplate, BCIProposalResponse proposal) throws Exception {
         MimeMessage message = emailClient.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
         helper.setTo(toUsers);
@@ -307,7 +336,30 @@ public class EmailAppProvider {
 
         helper.setText(htmlContent, true);
         helper.addInline(MONEYFY_LOGO_CID, new ClassPathResource(MONEYFY_LOGO_PATH), "image/png");
+        if (proposal != null) addBciAttachment(helper, proposal);
         emailClient.send(message);
+    }
+
+    private void addBciAttachment(MimeMessageHelper helper, BCIProposalResponse proposal) throws Exception {
+        if (!BCIProposalClient.isComplete(proposal)) throw new IllegalArgumentException("Invalid BCI proposal");
+        // Preserve the original PDF bytes, including the insurer's signature. No regeneration or HTTP fetch.
+        helper.addAttachment("propuesta-oficial-bci.pdf",
+                new ByteArrayResource(Base64.getDecoder().decode(proposal.proposalPdf())), "application/pdf");
+    }
+
+    private void sendBciPlainText(String[] toUsers, String subject, String text, BCIProposalResponse proposal) {
+        try {
+            MimeMessage message = emailClient.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setTo(toUsers);
+            helper.setSubject(subject);
+            helper.setFrom(sender, senderAlias);
+            helper.setText(text, false);
+            addBciAttachment(helper, proposal);
+            emailClient.send(message);
+        } catch (Exception error) {
+            LOGGER_MESSAGES.warning("BCI_QUOTE_EMAIL_DELIVERY_FAILED");
+        }
     }
 
     // Información dinámica que se agrega a la plantilla

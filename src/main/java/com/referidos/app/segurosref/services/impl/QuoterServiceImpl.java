@@ -724,7 +724,8 @@ public class QuoterServiceImpl implements QuoterService {
                         // id del cotizador, y id de la transaccion
                         userRepository.saveAll(users);
                         transactionRepository.save(novaTransaction);
-                        emailAppProvider.sendQuoteDetails(userC, quoterDB);
+                        if (bciProposal != null) emailAppProvider.sendBciQuoteDetails(userC, quoterDB, bciProposal);
+                        else emailAppProvider.sendQuoteDetails(userC, quoterDB);
                         Map<String, Object> data = new HashMap<>(Map.of("quoterId", quoterId, "transactionId", transactionId,
                                 "message",
                                 message));

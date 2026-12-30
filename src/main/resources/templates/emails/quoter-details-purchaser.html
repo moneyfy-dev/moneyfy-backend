@@ -31,6 +31,14 @@
                     <td class="mail-padding" style="padding:40px 42px;">
                         <p style="margin:0 0 12px 0; color:#344054; font-size:16px; line-height:26px;" th:if="${purchaserFullName != null}">Hola <strong th:text="${purchaserFullName}"></strong>,</p>
                         <p style="margin:0 0 22px 0; color:#344054; font-size:16px; line-height:26px;">Gracias por solicitar tu cotizacion a traves de nuestra aplicacion. La solicitud esta siendo procesada por la aseguradora y, si se requiere informacion adicional, nos pondremos en contacto contigo.</p>
+                        <table th:if="${bciPaymentUrl != null}" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-bottom:26px;">
+                            <tr><td style="background:#edfff4; border:1px solid #b7efc9; border-radius:18px; padding:22px;">
+                                <h3 style="margin:0 0 14px 0; color:#111111; font-size:18px;">Tu propuesta oficial BCI</h3>
+                                <p style="color:#344054; font-size:15px; line-height:24px;">Adjuntamos el PDF oficial entregado por BCI. Para continuar, utiliza su enlace de pago.</p>
+                                <a th:href="${bciPaymentUrl}" style="display:inline-block; background:#00d66b; color:#111111; padding:14px 22px; border-radius:12px; text-decoration:none; font-weight:bold;">Continuar al pago en BCI</a>
+                                <p style="color:#344054; font-size:14px; line-height:22px;">Estado en MoneyFy: <strong>Pendiente</strong>. La propuesta y este correo no confirman el pago ni la emisi&oacute;n de una p&oacute;liza.</p>
+                            </td></tr>
+                        </table>
                         <p style="margin:0 0 26px 0; color:#344054; font-size:16px; line-height:26px;" th:if="${quoterId != null}">Cotizacion N&deg; <strong th:text="${quoterId}"></strong></p>
                         <p style="margin:0 0 26px 0; color:#344054; font-size:16px; line-height:26px;" th:unless="${quoterId != null}">Detalle de cotizacion:</p>
 

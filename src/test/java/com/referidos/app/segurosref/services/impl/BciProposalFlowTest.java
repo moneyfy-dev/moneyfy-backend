@@ -87,6 +87,8 @@ class BciProposalFlowTest {
         order.verify(bci).issue(eq(user.getUserId()), eq(quote), any(), any());
         order.verify(users).saveAll(any());
         order.verify(transactions).save(any());
+        verify(email).sendBciQuoteDetails(eq(user), eq(quote), any(BCIProposalResponse.class));
+        verify(email, never()).sendQuoteDetails(any(), any());
     }
 
     @Test void generationUsesPreviouslyCompletedDetails() {
@@ -115,6 +117,9 @@ class BciProposalFlowTest {
         assertEquals(200, result.getStatusCode().value());
         verifyNoInteractions(bci);
         verify(transactions).save(any());
+        verify(email).sendQuoteDetails(user, quote);
+        verify(email, never()).sendBciQuoteDetails(any(), any(), any());
+        assertEquals("Pendiente", quote.getQuoterStatus());
     }
 
     @Test void duplicateTransactionDoesNotCallBciAgain() {
