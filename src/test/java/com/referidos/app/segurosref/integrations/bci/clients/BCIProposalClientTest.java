@@ -57,12 +57,17 @@ class BCIProposalClientTest {
     @AfterEach void stop() { server.stop(0); }
 
     private byte[] catalog(String key, int id) throws java.io.IOException {
-        var rows = java.util.List.of(java.util.Map.of("int_Id", id));
+        var rows = java.util.List.of(java.util.Map.of("int_Id", id, "str_Nombre", id == 13 ? "Metropolitana" : "Quinta Normal"));
         return json.writeValueAsBytes(nestedCatalogs
                 ? java.util.Map.of("bool_Estado", catalogState, "resultado", java.util.Map.of(key, rows))
                 : java.util.Map.of("bool_Estado", catalogState, key, rows));
     }
 
+    @Test void catalogProjectionContainsOnlyPublicIdAndName() {
+        assertEquals(java.util.List.of(java.util.Map.of("id", 13, "name", "Metropolitana")), client.regions("fixture"));
+        assertEquals(java.util.List.of(java.util.Map.of("id", 103, "name", "Quinta Normal")), client.communes("fixture", 13));
+        assertEquals(0, submissions.get());
+    }
     @Test void legacyFlatCatalogStillValidates() {
         nestedCatalogs = false;
         assertDoesNotThrow(() -> client.validateCommune("fresh-token", 13, 103));
