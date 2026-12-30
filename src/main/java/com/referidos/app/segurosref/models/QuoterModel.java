@@ -22,6 +22,12 @@ public class QuoterModel {
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private com.referidos.app.segurosref.integrations.bci.dtos.BciQuoteContext bciQuoteContext;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private BciCompletionData bciCompletionData;
+
     // Getter personalizado, para obtener el id sin la estructura de objeto.
     public String getQuoterId() {
         return quoterId.toString();

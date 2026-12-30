@@ -31,7 +31,7 @@ public class QuoterHelper {
                 QuoterPaymentModel quoterPayment = new QuoterPaymentModel("", "", "", "");
                 return new QuoterModel(new ObjectId(), quoterStatus, quoterOwner, quoterCar, quoterPurchaser,
                                 quoterPlan,
-                                quoterAddress, quoterPayment, currentDateTime, currentDateTime);
+                                quoterAddress, quoterPayment, currentDateTime, currentDateTime, null, null);
         }
 
         // Generamos el cuerpo de una nueva transacción

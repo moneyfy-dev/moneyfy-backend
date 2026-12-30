@@ -26,5 +26,7 @@ public class BCIQuotationPlanDto {
     private BigDecimal monthlyPrice;
     private BigDecimal monthlyPriceUF;
     private Set<BCIQuotationPlanCoverDto> coverages;
+    private Integer deductibleId;
+    private Integer installments;
 
 }

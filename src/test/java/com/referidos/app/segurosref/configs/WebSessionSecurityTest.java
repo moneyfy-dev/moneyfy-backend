@@ -56,6 +56,8 @@ class WebSessionSecurityTest {
     @Configuration
     @EnableWebMvc
     static class TestMvc {
+        @Bean com.referidos.app.segurosref.services.BciQuoteDetailsService bciQuoteDetailsService() { return mock(com.referidos.app.segurosref.services.BciQuoteDetailsService.class); }
+        @Bean com.referidos.app.segurosref.controllers.BciQuoteDetailsController bciQuoteDetailsController(com.referidos.app.segurosref.services.BciQuoteDetailsService s) { return new com.referidos.app.segurosref.controllers.BciQuoteDetailsController(s); }
         @Bean AuthRepository authRepository() { return mock(AuthRepository.class); }
         @Bean UserService userService() { return mock(UserService.class); }
         @Bean ManagerService managerService() { return mock(ManagerService.class); }
@@ -101,6 +103,24 @@ class WebSessionSecurityTest {
     private String csrf(MvcResult result) throws Exception { return json.readTree(result.getResponse().getContentAsString()).at("/data/csrfToken").asText(); }
     private Cookie csrfCookie(MvcResult result) throws Exception { return new Cookie(CSRF_COOKIE, csrf(result)); }
     private Cookie[] authCookies() { return new Cookie[]{new Cookie(SESSION_COOKIE, session), new Cookie(REFRESH_COOKIE, refresh)}; }
+
+    @Test void bciDetailsRejectsAnonymousAndAdmin() throws Exception {
+        mvc.perform(get("/quoter/bci/details").param("quoterId", "012345678901234567890123")).andExpect(status().is4xxClientError());
+        var admin = JwtConfig.createSessionToken(EMAIL, AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+        mvc.perform(get("/quoter/bci/details").param("quoterId", "012345678901234567890123").header("Authorization", "Bearer " + admin)).andExpect(status().isForbidden());
+    }
+    @Test void bciDetailsAllowsUserButRequiresCsrfForWebWrites() throws Exception {
+        var service = context.getBean(com.referidos.app.segurosref.services.BciQuoteDetailsService.class);
+        doReturn(ResponseEntity.ok(Map.of("saved", true))).when(service).complete(any(), eq(EMAIL));
+        mvc.perform(put("/quoter/bci/details").header("Authorization", "Bearer " + session).contentType("application/json")
+                .content("{\"quoterId\":\"012345678901234567890123\"}")).andExpect(status().isOk());
+        mvc.perform(put("/quoter/bci/details").header(CLIENT, "web").cookie(authCookies()).secure(true)
+                .contentType("application/json").content("{}")).andExpect(status().isForbidden());
+        var boot = bootstrap();
+        mvc.perform(put("/quoter/bci/details").header(CLIENT, "web").cookie(authCookies()).cookie(csrfCookie(boot))
+                .header(CSRF, csrf(boot)).secure(true).contentType("application/json").content("{}"))
+                .andExpect(status().isOk());
+    }
 
     @Test void loginCsrfSurvivesRepeatedAuthenticatedRequestsAndReload() throws Exception {
         var initial = bootstrap();

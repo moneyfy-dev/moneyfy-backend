@@ -944,7 +944,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\r\n    \"quoterId\": \"\", // Opcional\r\n    \"ppu\": \"GJKL44\",\r\n    \"brand\": \"CHEVROLET\",\r\n    \"model\": \"CAPTIVA\",\r\n    \"year\": \"2020\",\r\n    \"insurerAlias\": \"aseguradora4\", // aseguradora4 == BCI\r\n    \"requestType\": \"Auto\", // Auto o Manual, para diferenciar el flujo\r\n    \"purchaserId\": \"11.111.111-1\",\r\n    \"purchaserName\": \"User\",\r\n    \"purchaserPaternalSur\": \"Test\",\r\n    \"purchaserMaternalSur\": \"HD\",\r\n    \"purchaserEmail\": \"{{Prod - userEmail}}\",\r\n    \"purchaserPhone\": \"+56912345678\", // Opcional con formato: +56XXXXXXXX\r\n    \"ownerRelationOption\": \"0\" // puede ser de: 0 - 4\r\n}",
+                            "raw": "{\r\n    \"quoterId\": \"\", // Opcional\r\n    \"ppu\": \"GJKL44\",\r\n    \"brand\": \"CHEVROLET\",\r\n    \"model\": \"CAPTIVA\",\r\n    \"year\": \"2020\",\r\n    \"insurerAlias\": \"aseguradora4\", // aseguradora4 == BCI\r\n    \"requestType\": \"Auto\", // Auto o Manual, para diferenciar el flujo\r\n    \"purchaserId\": \"11.111.111-1\",\r\n    \"purchaserName\": \"User\",\r\n    \"purchaserPaternalSur\": \"Test\",\r\n    \"purchaserMaternalSur\": \"HD\",\r\n    \"purchaserEmail\": \"{{Prod - userEmail}}\",\r\n    \"purchaserPhone\": \"+56912345678\", // Opcional con formato: +56XXXXXXXX\r\n    \"bciTariff\": {\"ownerAge\": {{BCI - Insured Age}}},\r\n    \"ownerRelationOption\": \"0\" // puede ser de: 0 - 4\r\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -1038,7 +1038,7 @@
                         ],
                         "body": {
                             "mode": "raw",
-                            "raw": "{\r\n    \"quoterId\": \"69d89cee802c263065b3d40a\"\r\n}",
+                            "raw": "{\r\n    \"quoterId\": \"{{BCI - Quoter ID}}\",\r\n    \"bciProposal\": {\r\n        \"regionId\": {{BCI - Region ID}},\r\n        \"communeId\": {{BCI - Commune ID}},\r\n        \"contractorAddress\": \"{{BCI - Contractor Address}}\",\r\n        \"insuredPhone\": \"{{BCI - Insured Phone}}\",\r\n        \"insuredEmail\": \"{{BCI - Insured Email}}\"\r\n    }\r\n}",
                             "options": {
                                 "raw": {
                                     "language": "json"
@@ -1058,6 +1058,97 @@
                         }
                     },
                     "response": []
+                },
+                {
+                    "name": "BCI completion requirements",
+                    "protocolProfileBehavior": {
+                        "strictSSL": true
+                    },
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{Prod - Session Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Refresh-Token",
+                                "value": "{{Prod - Refresh Token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{Prod - URL}}/quoter/bci/details?quoterId={{quoterId}}",
+                            "host": [
+                                "{{Prod - URL}}"
+                            ],
+                            "path": [
+                                "quoter",
+                                "bci",
+                                "details"
+                            ],
+                            "query": [
+                                {
+                                    "key": "quoterId",
+                                    "value": "{{quoterId}}"
+                                }
+                            ]
+                        },
+                        "description": "Own quotations only. Partial save; null/omitted fields retain saved values. No proposal issuance. BCI QA1/QA2 is chosen by backend private configuration."
+                    }
+                },
+                {
+                    "name": "Complete BCI quotation details",
+                    "protocolProfileBehavior": {
+                        "strictSSL": true
+                    },
+                    "request": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{Prod - Session Token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "PUT",
+                        "header": [
+                            {
+                                "key": "Refresh-Token",
+                                "value": "{{Prod - Refresh Token}}",
+                                "type": "text"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"quoterId\": \"{{quoterId}}\",\n    \"bciTariff\": {\n        \"ownerAge\": 42\n    },\n    \"bciProposal\": {\n        \"regionId\": 13,\n        \"communeId\": 103,\n        \"contractorAddress\": \"REPLACE_WITH_REAL_CONTRACTOR_ADDRESS\"\n    }\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{Prod - URL}}/quoter/bci/details",
+                            "host": [
+                                "{{Prod - URL}}"
+                            ],
+                            "path": [
+                                "quoter",
+                                "bci",
+                                "details"
+                            ]
+                        },
+                        "description": "Own quotations only. Partial save; null/omitted fields retain saved values. No proposal issuance. BCI QA1/QA2 is chosen by backend private configuration. Example age/IDs must be replaced with actual insured age and BCI catalogue IDs. For third parties supply insuredPhone/insuredEmail; contractorPhone/contractorEmail only if buyer contacts are missing/invalid."
+                    }
                 }
             ]
         },

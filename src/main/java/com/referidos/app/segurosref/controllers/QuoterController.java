@@ -129,7 +129,7 @@ public class QuoterController {
 
         @PutMapping(value = "/generate/transaction")
         @PreAuthorize(value = "hasRole('USER')")
-        @Operation(summary = "Confirm payment for the user quoter", description = "Confirm payment for the user quoter and update the wallet", tags = {
+        @Operation(summary = "Generate a pending transaction", description = "For BCI, generates a proposal and returns its PDF and payment link before recording pending commissions. Does not confirm payment or policy issuance. FDI retains its existing flow.", tags = {
                         "Quoter Controller" }, requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(description = "Provide the data to generate the transaction", required = true, content = @Content(mediaType = CONTENT_TYPE, schema = @Schema(implementation = GenerateTransactionRequest.class))), responses = {
                                         @ApiResponse(responseCode = "200", description = "The transaction was generated successfully", content = @Content(mediaType = CONTENT_TYPE, schema = @Schema(implementation = GeneralResponse.class))),
                                         @ApiResponse(responseCode = "4XX", description = "General responses", content = @Content(mediaType = CONTENT_TYPE, schema = @Schema(implementation = GeneralResponse.class)))

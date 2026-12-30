@@ -9,6 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.LocalDateTime;
+import com.referidos.app.segurosref.integrations.bci.BciRut;
+import com.referidos.app.segurosref.integrations.bci.dtos.BciQuoteContext;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +60,16 @@ public class BCIQuotationClient {
     private String bciBaseUrl;
 
     @Transactional
-    public Object[] quoteVehicle(int brandIdBCI, int modelIdBCI, int year) {
+    public Object[] quoteVehicle(int brandIdBCI, int modelIdBCI, int year, String purchaserId, String ownerId, Integer ownerAge) {
+        BciRut purchaser;
+        BciRut owner;
+        try {
+            purchaser = BciRut.parse(purchaserId);
+            owner = BciRut.parse(ownerId);
+            if (ownerAge == null || ownerAge < 1 || ownerAge > 120) throw new IllegalArgumentException("Edad del asegurado ausente o invalida");
+        } catch (IllegalArgumentException e) {
+            return new Object[] { 44, Map.of("responseBody", "", "responseOrError", "Se requiere RUT valido de comprador y propietario y bciTariff.ownerAge para BCI"), null };
+        }
         // Crear token para realizar cotización y revisar respuesta
         BCITokenCreatePojo tokenCreateResponse = bciAuthClient.createToken();
         if (tokenCreateResponse.hasError()) {
@@ -69,7 +81,7 @@ public class BCIQuotationClient {
         // Realizar cotización en base al vehículo con token obtenido y revisar
         // respuesta
         String token = tokenCreateResponse.getToken();
-        BCIQuoteCarPojo quoteCarResponse = this.quoteCar(token, brandIdBCI, modelIdBCI, year);
+        BCIQuoteCarPojo quoteCarResponse = this.quoteCar(token, brandIdBCI, modelIdBCI, year, purchaser, owner, ownerAge);
         if (quoteCarResponse.hasError()) {
             return new Object[] { quoteCarResponse.getInternalErrorCode(), Map.of("responseBody",
                     quoteCarResponse.getResponseBodyStr(), "responseOrError", quoteCarResponse.getStatusOrErrorStr()),
@@ -77,20 +89,26 @@ public class BCIQuotationClient {
         }
         // No hay error, se construye el DTO de servicio externo (BCI)
         BCIQuotationDto bciQuotationDto = this.buildBCIQuotationDto(quoteCarResponse);
-        if (quoteCarResponse.hasError()) {
-            return new Object[] { quoteCarResponse.getInternalErrorCode(), Map.of("responseBody", "", "responseOrError",
+        if (bciQuotationDto.hasError()) {
+            return new Object[] { bciQuotationDto.getInternalErrorCode(), Map.of("responseBody", "", "responseOrError",
                     "No se han encontrado planes o ha ocurrido una excepción al construir el dto de la cotización."),
                     null };
         }
         // No hay error se construye objeto final que entiende aplicación interna (es
         // muy posible que se deba ajustar luego de coordinar con cambio de respuesta en
         // estructura).
-        return this.buildResponseQuotationBCI(bciQuotationDto);
+        Object[] normalized = this.buildResponseQuotationBCI(bciQuotationDto);
+        List<BciQuoteContext.Option> options = bciQuotationDto.getPlans().stream()
+                .map(p -> new BciQuoteContext.Option(Integer.valueOf(p.getPlanId().substring(4)), p.getDeductibleId(),
+                        p.getDeductibleDesc(), p.getInstallments(), p.getGrossValueUF(), p.getMonthlyPriceUF())).toList();
+        BciQuoteContext context = new BciQuoteContext(bciQuotationDto.getStrNroCotizacion(), purchaser.canonical(),
+                owner.canonical(), 2, LocalDateTime.now(), bciQuotationDto.getDtFinVigencia(), null, null, null, null, options, ownerAge, bciBaseUrl);
+        return new Object[] { normalized[0], normalized[1], normalized[2], context };
     }
 
     // Endpoint para cotizar vehículo (BCI)
     @SuppressWarnings("null")
-    private BCIQuoteCarPojo quoteCar(String token, int brandId, int modelId, int year) {
+    private BCIQuoteCarPojo quoteCar(String token, int brandId, int modelId, int year, BciRut purchaser, BciRut owner, int ownerAge) {
         // Instanciamos el objeto que vamos a retornar al final del flujo
         BCIQuoteCarPojo bciPojoResult = new BCIQuoteCarPojo();
         ObjectMapper objectMapper = new ObjectMapper();
@@ -106,10 +124,10 @@ public class BCIQuotationClient {
             String urlQuoteCar = bciBaseUrl + "/Tarificar";
             // Construir cuerpo de solicitud, objeto de entidad http y realizar petición
             BCIQuoteCarRequest requestQuoteCar = new BCIQuoteCarRequest(2, 10221656,
-                    0, 12345678, "5", 10221656,
+                    0, purchaser.number(), purchaser.dv(), 10221656,
                     List.of(new BCIQuoteCarProdRequest(22000653, 11, 12,
                             List.of(new BCIQuoteCarProdDetailRequest(brandId, modelId, year, 1, 2,
-                                    new BCIQuoteCarProdDetailOwnerRequest(12345678, "5", 35))))));
+                                    new BCIQuoteCarProdDetailOwnerRequest(owner.number(), owner.dv(), ownerAge))))));
             HttpEntity<BCIQuoteCarRequest> entity = new HttpEntity<BCIQuoteCarRequest>(requestQuoteCar, headers);
             ResponseEntity<String> response = restTemplate.exchange(urlQuoteCar, HttpMethod.POST, entity, String.class);
             // Recuperamos los datos en crudo
@@ -158,6 +176,7 @@ public class BCIQuotationClient {
     // Construir DTO para respuesta de cotización de BCI
     private BCIQuotationDto buildBCIQuotationDto(BCIQuoteCarPojo quoteCarResponse) {
         try {
+            if (!Boolean.TRUE.equals(quoteCarResponse.getBoolEstado())) return new BCIQuotationDto(44);
             BCIQuoteCarPojo.Resultado resultado = quoteCarResponse.getResultado();
             if (resultado == null) {
                 LOGGER_MESSAGES.info("No se encontró resultado en la cotización de BCI");
@@ -218,6 +237,8 @@ public class BCIQuotationClient {
                     continue;
 
                 BCIQuoteCarPojo.TarifaVehiculo tv = tvs.get(0);
+                if (tv.getEstadoTarifa() == null || tv.getEstadoTarifa().getCodigo() == null
+                        || (tv.getEstadoTarifa().getCodigo() != 0 && tv.getEstadoTarifa().getCodigo() != 1)) continue;
                 if (tv.getLstTarifa() == null)
                     continue;
 
@@ -242,7 +263,7 @@ public class BCIQuotationClient {
 
                     plans.add(new BCIQuotationPlanDto(uniqueValue, planIdStr, planName, deductibleValue,
                             deductibleDescription, netValueUF, grossValueUF, taxValueUF, monthlyValue, monthlyValueUF,
-                            new java.util.HashSet<>()));
+                            new java.util.HashSet<>(), deductibleId, pw.getProducto().getIntCantidadCuotas()));
                 }
             }
 
@@ -272,7 +293,7 @@ public class BCIQuotationClient {
                     bciQuotationPlan.getPlanName(),
                     bciQuotationDto.getTasaCambioUF(),
                     bciQuotationPlan.getGrossValueUF(),
-                    bciQuotationDto.getCantidadCuotas(),
+                    bciQuotationPlan.getInstallments(),
                     bciQuotationPlan.getMonthlyPriceUF(),
                     bciQuotationPlan.getMonthlyPrice(),
                     bciQuotationPlan.getDeductible(),
@@ -308,7 +329,7 @@ public class BCIQuotationClient {
                         : (deductibleId == 3) ? 5
                                 : (deductibleId == 4) ? 7
                                         : (deductibleId == 5) ? 10
-                                                : -1;
+                                                : (deductibleId == 6) ? 20 : (deductibleId == 7) ? 15 : -1;
     }
 
     // Flujo para realizar la búsqueda de id de modelo y id de marca de aseguradora
