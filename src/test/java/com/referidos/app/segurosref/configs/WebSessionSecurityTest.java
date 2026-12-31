@@ -63,6 +63,8 @@ class WebSessionSecurityTest {
             return new com.referidos.app.segurosref.controllers.FdiTerritoryController(s);
         }
 
+        @Bean com.referidos.app.segurosref.services.BciProposalStatusService bciProposalStatusService() { return mock(com.referidos.app.segurosref.services.BciProposalStatusService.class); }
+        @Bean com.referidos.app.segurosref.controllers.BciProposalStatusController bciProposalStatusController(com.referidos.app.segurosref.services.BciProposalStatusService s) { return new com.referidos.app.segurosref.controllers.BciProposalStatusController(s); }
         @Bean com.referidos.app.segurosref.services.BciQuoteDetailsService bciQuoteDetailsService() { return mock(com.referidos.app.segurosref.services.BciQuoteDetailsService.class); }
         @Bean com.referidos.app.segurosref.controllers.BciQuoteDetailsController bciQuoteDetailsController(com.referidos.app.segurosref.services.BciQuoteDetailsService s) { return new com.referidos.app.segurosref.controllers.BciQuoteDetailsController(s); }
         @Bean com.referidos.app.segurosref.controllers.BciCatalogController bciCatalogController() {
@@ -125,8 +127,14 @@ class WebSessionSecurityTest {
         mvc.perform(get("/quoter/bci/regions").header("Authorization", "Bearer " + session)).andExpect(status().isOk()).andExpect(jsonPath("$.data.regions[0].id").value(13));
     }
     @Test void bciDetailsRejectsAnonymousAndAdmin() throws Exception {
+        mvc.perform(get("/quoter/bci/proposal").param("quoterId", "012345678901234567890123")).andExpect(status().is4xxClientError());
         mvc.perform(get("/quoter/bci/details").param("quoterId", "012345678901234567890123")).andExpect(status().is4xxClientError());
         var admin = JwtConfig.createSessionToken(EMAIL, AuthorityUtils.createAuthorityList("ROLE_ADMIN"));
+        mvc.perform(get("/quoter/bci/proposal").param("quoterId", "012345678901234567890123").header("Authorization", "Bearer " + admin)).andExpect(status().isForbidden());
+        var proposalStatus = context.getBean(com.referidos.app.segurosref.services.BciProposalStatusService.class);
+        doReturn(ResponseEntity.ok(Map.of("state", "READY"))).when(proposalStatus).get("012345678901234567890123", EMAIL);
+        mvc.perform(get("/quoter/bci/proposal").param("quoterId", "012345678901234567890123").header("Authorization", "Bearer " + session)).andExpect(status().isOk());
+        mvc.perform(get("/quoter/bci/proposal").param("quoterId", "012345678901234567890123").header(CLIENT,"web").cookie(authCookies()).secure(true)).andExpect(status().isOk());
         mvc.perform(get("/quoter/bci/details").param("quoterId", "012345678901234567890123").header("Authorization", "Bearer " + admin)).andExpect(status().isForbidden());
     }
     @Test void bciDetailsAllowsUserButRequiresCsrfForWebWrites() throws Exception {

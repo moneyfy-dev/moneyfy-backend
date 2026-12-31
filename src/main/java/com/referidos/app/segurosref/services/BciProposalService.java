@@ -74,8 +74,16 @@ public class BciProposalService {
         }
 
         BCIProposalResponse response;
+        long submittedAt = System.nanoTime();
         try { response = client.submit(token, request); }
         catch (RuntimeException e) {
+            // Only class names and elapsed time: never log exception messages, bodies or credentials.
+            Throwable cause = e;
+            for (int depth = 0; depth < 8 && cause.getCause() != null; depth++) cause = cause.getCause();
+            com.referidos.app.segurosref.configs.PropertyConfig.LOGGER_MESSAGES.info(
+                    "BCI_PROPOSAL_UNKNOWN quoterId=" + quote.getQuoterId()
+                    + " elapsedMs=" + (System.nanoTime() - submittedAt) / 1_000_000
+                    + " exception=" + e.getClass().getSimpleName() + " cause=" + cause.getClass().getSimpleName());
             attempts.save(attempt.withResult("UNKNOWN", null));
             throw new BciProposalException("Resultado de propuesta BCI desconocido; requiere conciliacion y no se reintentara automaticamente");
         }
